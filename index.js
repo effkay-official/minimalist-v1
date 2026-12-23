@@ -21,7 +21,8 @@ const {
   animeSearch,
   downloadAuthorizedMedia,
   networkPing,
-  stickerToImage
+  stickerToImage,
+  mediaToSticker
 } = require('./src/features');
 const { groupSettings, saveGroupSettings, warnings, saveWarnings, appendLog, logs } = require('./src/store');
 
@@ -706,7 +707,7 @@ async function startBot() {
           if (!media) throw new Error(`Reply to or send media, then use !${command}.`);
           const buffer = await downloadEventMedia(sock, event, media);
           if (command === 'sticker') {
-            const sticker = await imageToSticker(buffer);
+            const sticker = await mediaToSticker(buffer, media.type, media.type === 'video' ? 'mp4' : media.type === 'sticker' ? 'webp' : 'png');
             await sock.sendMessage(event.key.remoteJid, { sticker });
           } else if (command === 'toimage') {
             const image = await stickerToImage(buffer);

@@ -132,6 +132,27 @@ async function stickerToImage(buffer) {
   return sharp(buffer).png().toBuffer();
 }
 
+async function mediaToSticker(buffer, mediaType = 'image', extension = 'bin') {
+  if (mediaType === 'image') return imageToSticker(buffer);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'minimalist-sticker-'));
+  const input = path.join(directory, `input.${extension}`);
+  const output = path.join(directory, 'output.webp');
+  fs.writeFileSync(input, buffer);
+  try {
+    await new Promise((resolve, reject) => {
+      ffmpeg(input)
+        .outputOptions(['-vf', 'fps=12,scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000', '-t', '8', '-loop', '0'])
+        .format('webp')
+        .save(output)
+        .on('end', resolve)
+        .on('error', reject);
+    });
+    return fs.readFileSync(output);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 async function mediaToMp3(buffer, extension = 'bin') {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'minimalist-'));
   const input = path.join(directory, `input.${extension}`);
@@ -202,4 +223,4 @@ const featureCommands = {
   qr: async (args) => ({ image: await qrText(args) })
 };
 
-module.exports = { featureCommands, networkPing, generateMath, calculate, ticTacToe, mediafire, youtubeMetadata, qrText, imageToSticker, stickerToImage, mediaToMp3, youtubeDownload, animeSearch, downloadAuthorizedMedia };
+module.exports = { featureCommands, networkPing, generateMath, calculate, ticTacToe, mediafire, youtubeMetadata, qrText, imageToSticker, stickerToImage, mediaToSticker, mediaToMp3, youtubeDownload, animeSearch, downloadAuthorizedMedia };
