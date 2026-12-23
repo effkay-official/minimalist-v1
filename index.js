@@ -422,7 +422,18 @@ function updateEnvSetting(name, value) {
 
 function sudoTargets(event, args) {
   const targets = (args || '').split(/[,;\s]+/).map(normalizeJid).filter(Boolean);
-  const mentioned = mentionedJids(event.message).map(normalizeJid).filter(Boolean);
+  const mentioned = mentionedJids(event.message).map((jid) => {
+    if (typeof jid !== 'string') return '';
+    if (jid.endsWith('@s.whatsapp.net')) return normalizeJid(jid);
+    if (jid.endsWith('@lid')) {
+      const lid = jid.split('@')[0].split(':')[0];
+      try {
+        const reversePath = path.join(authDirectory, `lid-mapping-${lid}_reverse.json`);
+        if (fs.existsSync(reversePath)) return normalizeJid(JSON.parse(fs.readFileSync(reversePath, 'utf8')));
+      } catch {}
+    }
+    return normalizeJid(jid);
+  }).filter(Boolean);
   return [...new Set([...targets, ...mentioned])];
 }
 
