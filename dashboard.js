@@ -75,16 +75,24 @@ function statusPayload(startedAt) {
 }
 
 function startDashboard({ startedAt = Date.now(), port = Number(process.env.DASHBOARD_PORT || 3000) } = {}) {
-  if ((process.env.DASHBOARD_ENABLED || '').toLowerCase() !== 'true') return null;
-  if (!process.env.DASHBOARD_USER || !process.env.DASHBOARD_PASSWORD) {
-    console.error('Dashboard enabled without DASHBOARD_USER/DASHBOARD_PASSWORD; dashboard is unavailable.');
-    return null;
+  const enabled = (process.env.DASHBOARD_ENABLED || '').toLowerCase() === 'true';
+  const onFly = Boolean(process.env.FLY_APP_NAME);
+  if (!enabled && !onFly) return null;
+
+  const credentialsConfigured = Boolean(process.env.DASHBOARD_USER && process.env.DASHBOARD_PASSWORD);
+  if (enabled && !credentialsConfigured) {
+    console.error('Dashboard enabled without DASHBOARD_USER/DASHBOARD_PASSWORD; only health endpoint is available.');
   }
 
   const server = http.createServer(async (req, res) => {
     if (req.url === '/health') {
       res.writeHead(200, { 'content-type': 'text/plain' });
       res.end('ok');
+      return;
+    }
+    if (!enabled || !credentialsConfigured) {
+      res.writeHead(503, { 'content-type': 'text/plain' });
+      res.end('Dashboard not configured');
       return;
     }
     if (!authorized(req)) {
