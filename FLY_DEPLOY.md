@@ -48,6 +48,16 @@ flyctl secrets set `
 
 Set `OWNER_NUMBER` to a real international number when available.
 
+## Hosted dashboard
+
+Set a dashboard login and enable the web server:
+
+```powershell
+flyctl secrets set DASHBOARD_ENABLED=true DASHBOARD_USER=admin DASHBOARD_PASSWORD='use-a-long-random-password'
+```
+
+Deploy, then open `https://minimalist-bot.fly.dev/`. The browser will prompt for HTTP Basic Auth. `/health` is unauthenticated for Fly health checks. The dashboard shows connection, mode, maintenance, uptime, warning/group counts, controls, and recent logs.
+
 ## 4. Deploy
 
 ```powershell

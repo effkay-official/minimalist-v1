@@ -5,9 +5,11 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 
-COPY index.js reset-session.js ./
+COPY index.js dashboard.js reset-session.js ./
 COPY src ./src
 COPY assets ./assets
+
+EXPOSE 3000
 
 RUN mkdir -p /app/session
 

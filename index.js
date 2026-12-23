@@ -12,6 +12,7 @@ const pino = require('pino');
 const readline = require('node:readline/promises');
 const { resolveCommand } = require('./src/commands');
 const { featureCommands } = require('./src/features');
+const { startDashboard } = require('./dashboard');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
@@ -399,6 +400,7 @@ async function waitForValidatedTransport(sock, timeoutMs = 60000) {
 }
 
 async function startBot() {
+  global.__minimalistConnection = 'starting';
   const { state, saveCreds } = await useMultiFileAuthState(authDirectory);
   const { version } = await fetchLatestBaileysVersion();
   const processedMessageIds = new Set();
@@ -454,6 +456,7 @@ async function startBot() {
 
   sock.ev.on('connection.update', async (update) => {
     if (update.connection === 'close') {
+      global.__minimalistConnection = 'closed';
       const statusCode = new Boom(update.lastDisconnect?.error)?.output?.statusCode;
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
       console.error(`Connection closed (${statusCode ?? 'unknown'}).`);
@@ -469,6 +472,7 @@ async function startBot() {
         console.error('Logged out. Remove the session directory and relink.');
       }
     } else if (update.connection === 'open') {
+      global.__minimalistConnection = 'open';
       console.log('Minimalist is connected.');
     }
   });
@@ -745,6 +749,7 @@ async function startBot() {
   });
 }
 
+startDashboard({ startedAt });
 startBot().catch((error) => {
   console.error('Minimalist failed to start:', error);
   process.exitCode = 1;

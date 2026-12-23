@@ -8,7 +8,7 @@
     "start": "node index.js",
     "reset-session": "node reset-session.js",
     "test": "node --test",
-    "check": "node --check index.js && node --check src/commands.js && node --check src/features.js && node --check src/store.js && node --check reset-session.js",
+    "check": "node --check index.js && node --check dashboard.js && node --check src/commands.js && node --check src/features.js && node --check src/store.js && node --check reset-session.js",
     "build": "npm run check"
   },
   "engines": {
