@@ -210,28 +210,33 @@ function zenChatEndpoint(baseUrl) {
     : `${normalized}/chat/completions`;
 }
 
+async function postZenChat(endpoint, apiKey, model, message) {
+  return axios.post(endpoint, {
+    model,
+    messages: [
+      { role: 'system', content: 'You are Minimalist, a concise and helpful WhatsApp bot companion.' },
+      { role: 'user', content: message }
+    ]
+  }, {
+    timeout: 30000,
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json'
+    },
+    validateStatus: (status) => status >= 200 && status < 300
+  });
+}
+
 async function opencodeZenChat(message) {
   const apiKey = process.env.OPENCODE_ZEN_API_KEY;
   if (!apiKey) throw new Error('OPENCODE_ZEN_API_KEY is not configured.');
   const model = process.env.OPENCODE_ZEN_MODEL || 'big-pickle';
   let data;
   try {
-    ({ data } = await axios.post(zenChatEndpoint(process.env.OPENCODE_ZEN_BASE_URL), {
-      model,
-      messages: [
-        { role: 'system', content: 'You are Minimalist, a concise and helpful WhatsApp bot companion.' },
-        { role: 'user', content: message }
-      ]
-    }, {
-      timeout: 30000,
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      validateStatus: (status) => status >= 200 && status < 300
-    }));
+    ({ data } = await postZenChat(zenChatEndpoint(process.env.OPENCODE_ZEN_BASE_URL), apiKey, model, message));
   } catch (error) {
     const status = error.response?.status;
+    if (status === 405) throw new Error('Zen endpoint rejected POST (405). OPENCODE_ZEN_BASE_URL is not the OpenAI-compatible chat endpoint; use the provider’s documented chat/completions URL.');
     if (status === 401 || status === 403) throw new Error('Zen authentication failed (401/403). Check/revoke and replace the API key.');
     if (status === 404) throw new Error('Zen endpoint or model was not found (404). Check OPENCODE_ZEN_BASE_URL and OPENCODE_ZEN_MODEL.');
     if (status === 429) throw new Error('Zen rate limit reached (429). Wait and try again.');
