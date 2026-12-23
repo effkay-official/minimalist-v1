@@ -37,7 +37,7 @@ function html(status) {
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Minimalist Dashboard</title>
 <style>body{font-family:system-ui;background:#111827;color:#f9fafb;margin:0;padding:24px}main{max-width:900px;margin:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card{background:#1f2937;border:1px solid #374151;border-radius:12px;padding:16px}.ok{color:#86efac}.bad{color:#fca5a5}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #374151}button{background:#f59e0b;border:0;border-radius:8px;padding:8px 12px;color:#111827;font-weight:700}pre{white-space:pre-wrap}</style></head>
-<body><main><h1>Minimalist Dashboard</h1><div class="grid">
+<body><main><h1>Minimalist Dashboard</h1><div id="live-state" style="color:#9ca3af;font-size:12px;margin-bottom:12px">Connecting live updates...</div><div class="grid">
 <div class="card"><b>Connection</b><p class="${status.connected ? 'ok' : 'bad'}">${status.connected ? 'Connected' : 'Disconnected'}</p></div>
 <div class="card"><b>Mode</b><p>${status.mode}</p></div>
 <div class="card"><b>Maintenance</b><p>${status.maintenance ? 'On' : 'Off'}</p></div>
@@ -46,8 +46,29 @@ function html(status) {
 <div class="card"><b>Configured groups</b><p>${Object.keys(settings).length}</p></div>
 </div>
 <h2>Controls</h2><div class="card"><button id="maintenance">${status.maintenance ? 'Disable maintenance' : 'Enable maintenance'}</button> <button id="refresh">Refresh</button></div>
-<h2>Recent logs</h2><div class="card"><table><thead><tr><th>Time</th><th>Type</th></tr></thead><tbody>${recentLogs.map((entry) => `<tr><td>${entry.at || ''}</td><td>${entry.type || 'event'}</td></tr>`).join('') || '<tr><td colspan="2">No logs</td></tr>'}</tbody></table></div>
-</main><script>refresh.onclick=()=>location.reload();maintenance.onclick=async()=>{await fetch('/api/maintenance',{method:'POST'});location.reload()}</script></body></html>`;
+<h2>Recent logs</h2><div class="card"><table><thead><tr><th>Time</th><th>Type</th></tr></thead><tbody id="logs">${recentLogs.map((entry) => `<tr><td>${entry.at || ''}</td><td>${entry.type || 'event'}</td></tr>`).join('') || '<tr><td colspan="2">No logs</td></tr>'}</tbody></table></div>
+</main><script>
+const liveState=document.getElementById('live-state');
+async function refreshLive(){
+ try{
+  const [statusResponse, logsResponse]=await Promise.all([fetch('/api/status'),fetch('/api/logs')]);
+  if(!statusResponse.ok||!logsResponse.ok) throw new Error('Dashboard request failed');
+  const status=await statusResponse.json();
+  const data=await logsResponse.json();
+  document.querySelectorAll('.card p')[0].textContent=status.connected?'Connected':'Disconnected';
+  document.querySelectorAll('.card p')[0].className=status.connected?'ok':'bad';
+  document.querySelectorAll('.card p')[1].textContent=status.mode;
+  document.querySelectorAll('.card p')[2].textContent=status.maintenance?'On':'Off';
+  document.querySelectorAll('.card p')[3].textContent=status.uptime;
+  document.getElementById('logs').innerHTML=data.logs.length?data.logs.map(e=>'<tr><td>'+String(e.at||'').replace(/[<>]/g,'')+'</td><td>'+String(e.type||'event').replace(/[<>]/g,'')+'</td></tr>').join(''):'<tr><td colspan="2">No logs</td></tr>';
+  liveState.textContent='Live • updated '+new Date().toLocaleTimeString();
+ }catch(error){liveState.textContent='Live updates unavailable';}
+}
+refresh.onclick=refreshLive;
+maintenance.onclick=async()=>{await fetch('/api/maintenance',{method:'POST'});refreshLive()};
+refreshLive();
+setInterval(refreshLive,5000);
+</script></body></html>`;
 }
 
 function updateEnvSetting(name, value) {
@@ -103,6 +124,11 @@ function startDashboard({ startedAt = Date.now(), port = Number(process.env.DASH
     if (req.url === '/api/status') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(statusPayload(startedAt)));
+      return;
+    }
+    if (req.url === '/api/logs') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ logs: logs().slice(-30).reverse() }));
       return;
     }
     if (req.url === '/api/maintenance' && req.method === 'POST') {
