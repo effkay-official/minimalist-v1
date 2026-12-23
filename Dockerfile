@@ -1,0 +1,17 @@
+FROM node:20-bullseye-slim
+
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+COPY index.js reset-session.js ./
+COPY src ./src
+COPY assets ./assets
+
+RUN mkdir -p /app/session
+
+ENV NODE_ENV=production
+ENV AUTH_DIRECTORY=/app/session
+
+CMD ["npm", "start"]

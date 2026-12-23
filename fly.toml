@@ -1,0 +1,16 @@
+app = "minimalist-bot"
+primary_region = "iad"
+
+[build]
+
+[processes]
+  app = "npm start"
+
+[[mounts]]
+  source = "minimalist_session"
+  destination = "/app/session"
+
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1
