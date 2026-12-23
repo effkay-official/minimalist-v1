@@ -626,6 +626,44 @@ async function startBot() {
         continue;
       }
 
+      const chatbotCommands = ['chatbot', 'ask'];
+      if (chatbotCommands.includes(command)) {
+        if (command === 'chatbot') {
+          if (!isAuthorized(event, sock)) {
+            await sock.sendMessage(event.key.remoteJid, { text: 'Only the owner or SUDO users can change chatbot settings.' });
+            continue;
+          }
+          const setting = args.toLowerCase();
+          if (setting === 'on' || setting === 'off') {
+            updateEnvSetting('CHATBOT', setting === 'on' ? 'true' : 'false');
+            await sock.sendMessage(event.key.remoteJid, { text: `Chatbot ${setting === 'on' ? 'enabled' : 'disabled'}.` }, { quoted: event });
+            continue;
+          }
+          if (setting === 'status') {
+            await sock.sendMessage(event.key.remoteJid, {
+              text: `Chatbot is ${toBool(process.env.CHATBOT, false) ? 'enabled' : 'disabled'}${process.env.OPENCODE_ZEN_API_KEY ? ' (AI key configured)' : ' (local fallback)'}.`
+            }, { quoted: event });
+            continue;
+          }
+          await sock.sendMessage(event.key.remoteJid, { text: 'Usage: .chatbot on | .chatbot off | .chatbot status' }, { quoted: event });
+          continue;
+        }
+
+        if (!args) {
+          await sock.sendMessage(event.key.remoteJid, { text: 'Usage: .ask <message>' }, { quoted: event });
+          continue;
+        }
+        try {
+          const response = process.env.OPENCODE_ZEN_API_KEY
+            ? await opencodeZenChat(args)
+            : chatbotReply(args);
+          await sock.sendMessage(event.key.remoteJid, { text: response }, { quoted: event });
+        } catch (error) {
+          await sock.sendMessage(event.key.remoteJid, { text: 'The chatbot request failed. Check the AI key/provider settings.' }, { quoted: event });
+        }
+        continue;
+      }
+
       const ownerCommands = ['maintenance', 'broadcast', 'botlogs', 'dashboard', 'restart'];
       if (ownerCommands.includes(command)) {
         if (!isBotOwner(event, sock)) {
@@ -748,7 +786,7 @@ async function startBot() {
       const utilityCommands = ['ping', 'uptime', 'menu', 'help', 'status', 'time', 'say', 'fortune', 'math'];
       const featureCommandsList = ['youtube-info', 'mediafire', 'qr', 'calc', 'ttt', 'quote', 'youtube-download', 'anime', 'anime-download', 'mediafire-download'];
       const groupCommands = ['join', 'newgc', 'groupinfo', 'tagall', 'requests', 'approveall', 'rejectall', 'setgroupname', 'setgroupdesc', 'promote', 'demote', 'remove', 'kick', 'mute', 'open', 'close', 'rules', 'setrules', 'setwelcome', 'setgoodbye', 'antilink', 'antitoxic', 'antispam', 'warn', 'warns', 'left', 'leave'];
-      const knownCommands = new Set([...utilityCommands, ...featureCommandsList, ...groupCommands, ...sudoCommands, ...ownerCommands, 'public', 'private', 'companionwelcome', 'sticker', 'toaudio', 'tomp3', 'toimage']);
+      const knownCommands = new Set([...utilityCommands, ...featureCommandsList, ...groupCommands, ...sudoCommands, ...ownerCommands, 'public', 'private', 'chatbot', 'ask', 'companionwelcome', 'sticker', 'toaudio', 'tomp3', 'toimage']);
 
       if (utilityCommands.includes(command)) {
         let response;
@@ -845,7 +883,7 @@ async function startBot() {
           ? `Unknown command. Did you mean ${prefix}${suggestion}?`
           : `Unknown command. Send ${prefix}menu for available commands.`);
       } else if (
-        chatbotEnabled &&
+        toBool(process.env.CHATBOT, false) &&
         !text.startsWith(prefix) &&
         !knownCommands.has(command) &&
         !event.key.fromMe &&
