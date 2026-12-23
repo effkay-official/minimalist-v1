@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { generateMath, mediafire, youtubeMetadata, qrText, calculate, ticTacToe, zenChatEndpoint } = require('../src/features');
+const { generateMath, mediafire, youtubeMetadata, qrText, calculate, ticTacToe } = require('../src/features');
 
 test('math generator returns a solvable problem', () => {
   const problem = generateMath('easy');
@@ -33,7 +33,3 @@ test('tic-tac-toe accepts moves and renders a board', () => {
   assert.match(response, /Turn: O/);
 });
 
-test('Zen chat endpoint is normalized', () => {
-  assert.equal(zenChatEndpoint('https://opencode.ai/zen/v1'), 'https://opencode.ai/zen/v1/chat/completions');
-  assert.equal(zenChatEndpoint('https://opencode.ai/zen/v1/chat/completions'), 'https://opencode.ai/zen/v1/chat/completions');
-});

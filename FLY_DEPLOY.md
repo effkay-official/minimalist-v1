@@ -36,7 +36,6 @@ Do not put `.env` in the image or commit it.
 flyctl secrets set `
   MODE=private `
   PUBLIC=false `
-  CHATBOT=true `
   AUTO_STATUS_VIEW=true `
   AUTO_STATUS_REACT=true `
   WELCOME=true `

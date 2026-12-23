@@ -23,8 +23,7 @@ const {
   downloadAuthorizedMedia,
   networkPing,
   stickerToImage,
-  mediaToSticker,
-  opencodeZenChat
+  mediaToSticker
 } = require('./src/features');
 const { groupSettings, saveGroupSettings, warnings, saveWarnings, appendLog, logs, runtimeSettings } = require('./src/store');
 
@@ -41,7 +40,6 @@ const toBool = (value, fallback = false) => {
 };
 
 const mode = (process.env.MODE || (toBool(process.env.PUBLIC, true) ? 'public' : 'private')).toLowerCase();
-const chatbotEnabled = toBool(process.env.CHATBOT, false);
 const statusViewEnabled = toBool(process.env.AUTO_STATUS_VIEW, false);
 const statusReactEnabled = toBool(process.env.AUTO_STATUS_REACT, false);
 const welcomeEnabled = toBool(process.env.WELCOME, false);
@@ -71,17 +69,6 @@ function isAuthorized(event, sock) {
   const sender = senderNumber(event);
   const owner = normalizeJid(process.env.OWNER_NUMBER);
   return event.key.fromMe === true || (owner && sender === owner) || sudoNumbers().includes(sender);
-}
-
-function chatbotReply(text) {
-  const normalized = text.toLowerCase();
-  if (/^(hi|hello|hey|good (morning|afternoon|evening))/.test(normalized)) {
-    return `${runtime.greeting || 'Hello!!! Minimalist here, how are you doing?'} ✨`;
-  }
-  if (/how are you/.test(normalized)) return 'Doing great and ready to help. How can I assist?';
-  if (/thank(s| you)/.test(normalized)) return 'You are welcome — keep shining!';
-  if (/\b(help|menu)\b/.test(normalized)) return 'Send .menu to see my commands.';
-  return 'I’m listening. Send .menu for commands or ask me something briefly.';
 }
 
 async function reactAndReply(sock, event, content) {
@@ -626,44 +613,6 @@ async function startBot() {
         continue;
       }
 
-      const chatbotCommands = ['chatbot', 'ask'];
-      if (chatbotCommands.includes(command)) {
-        if (command === 'chatbot') {
-          if (!isAuthorized(event, sock)) {
-            await sock.sendMessage(event.key.remoteJid, { text: 'Only the owner or SUDO users can change chatbot settings.' });
-            continue;
-          }
-          const setting = args.toLowerCase();
-          if (setting === 'on' || setting === 'off') {
-            updateEnvSetting('CHATBOT', setting === 'on' ? 'true' : 'false');
-            await sock.sendMessage(event.key.remoteJid, { text: `Chatbot ${setting === 'on' ? 'enabled' : 'disabled'}.` }, { quoted: event });
-            continue;
-          }
-          if (setting === 'status') {
-            await sock.sendMessage(event.key.remoteJid, {
-              text: `Chatbot is ${toBool(process.env.CHATBOT, false) ? 'enabled' : 'disabled'}${process.env.OPENCODE_ZEN_API_KEY ? ' (AI key configured)' : ' (local fallback)'}.`
-            }, { quoted: event });
-            continue;
-          }
-          await sock.sendMessage(event.key.remoteJid, { text: 'Usage: .chatbot on | .chatbot off | .chatbot status' }, { quoted: event });
-          continue;
-        }
-
-        if (!args) {
-          await sock.sendMessage(event.key.remoteJid, { text: 'Usage: .ask <message>' }, { quoted: event });
-          continue;
-        }
-        try {
-          const response = process.env.OPENCODE_ZEN_API_KEY
-            ? await opencodeZenChat(args)
-            : chatbotReply(args);
-          await sock.sendMessage(event.key.remoteJid, { text: response }, { quoted: event });
-        } catch (error) {
-          await sock.sendMessage(event.key.remoteJid, { text: error?.message || 'The chatbot request failed.' }, { quoted: event });
-        }
-        continue;
-      }
-
       const ownerCommands = ['maintenance', 'broadcast', 'botlogs', 'dashboard', 'restart'];
       if (ownerCommands.includes(command)) {
         if (!isBotOwner(event, sock)) {
@@ -786,7 +735,7 @@ async function startBot() {
       const utilityCommands = ['ping', 'uptime', 'menu', 'help', 'status', 'time', 'say', 'fortune', 'math'];
       const featureCommandsList = ['youtube-info', 'mediafire', 'qr', 'calc', 'ttt', 'quote', 'youtube-download', 'anime', 'anime-download', 'mediafire-download'];
       const groupCommands = ['join', 'newgc', 'groupinfo', 'tagall', 'requests', 'approveall', 'rejectall', 'setgroupname', 'setgroupdesc', 'promote', 'demote', 'remove', 'kick', 'mute', 'open', 'close', 'rules', 'setrules', 'setwelcome', 'setgoodbye', 'antilink', 'antitoxic', 'antispam', 'warn', 'warns', 'left', 'leave'];
-      const knownCommands = new Set([...utilityCommands, ...featureCommandsList, ...groupCommands, ...sudoCommands, ...ownerCommands, 'public', 'private', 'chatbot', 'ask', 'companionwelcome', 'sticker', 'toaudio', 'tomp3', 'toimage']);
+      const knownCommands = new Set([...utilityCommands, ...featureCommandsList, ...groupCommands, ...sudoCommands, ...ownerCommands, 'public', 'private', 'companionwelcome', 'sticker', 'toaudio', 'tomp3', 'toimage']);
 
       if (utilityCommands.includes(command)) {
         let response;
@@ -882,23 +831,6 @@ async function startBot() {
         await reactAndReply(sock, event, suggestion
           ? `Unknown command. Did you mean ${prefix}${suggestion}?`
           : `Unknown command. Send ${prefix}menu for available commands.`);
-      } else if (
-        toBool(process.env.CHATBOT, false) &&
-        !text.startsWith(prefix) &&
-        !knownCommands.has(command) &&
-        !event.key.fromMe &&
-        !event.key.remoteJid?.endsWith('@g.us')
-      ) {
-        if (process.env.OPENCODE_ZEN_API_KEY) {
-          try {
-            await sock.sendMessage(event.key.remoteJid, { text: await opencodeZenChat(text) }, { quoted: event });
-          } catch (error) {
-            console.error('OpenCode Zen chat failed:', error?.message || error);
-            await sock.sendMessage(event.key.remoteJid, { text: chatbotReply(text) }, { quoted: event });
-          }
-        } else {
-          await sock.sendMessage(event.key.remoteJid, { text: chatbotReply(text) }, { quoted: event });
-        }
       }
     }
   });

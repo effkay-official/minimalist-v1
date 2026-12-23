@@ -25,7 +25,6 @@ Configure these in `.env`:
 ```dotenv
 MODE=public
 PUBLIC=true
-CHATBOT=true
 AUTO_STATUS_VIEW=true
 AUTO_STATUS_REACT=true
 WELCOME=true
@@ -34,7 +33,6 @@ WELCOME=true
 - `public`: anyone can use bot commands.
 - `private`: only the owner, SUDO users, and the linked/fromMe account can use commands.
 - The owner can switch modes from WhatsApp with `.public` or `.private`.
-- `CHATBOT=true` enables a local fallback for basic direct-chat text; it does not use an external AI service.
 - `AUTO_STATUS_VIEW=true` marks statuses viewed.
 - `AUTO_STATUS_REACT=true` adds a fire reaction to statuses.
 - `WELCOME=true` sends a welcome message when users join a group.
