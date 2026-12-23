@@ -203,6 +203,29 @@ async function animeSearch(query) {
   throw new Error('Anime services returned no usable response.');
 }
 
+async function opencodeZenChat(message) {
+  const apiKey = process.env.OPENCODE_ZEN_API_KEY;
+  if (!apiKey) throw new Error('OPENCODE_ZEN_API_KEY is not configured.');
+  const baseUrl = (process.env.OPENCODE_ZEN_BASE_URL || 'https://opencode.ai/zen/v1').replace(/\/+$/, '');
+  const model = process.env.OPENCODE_ZEN_MODEL || 'big-pickle';
+  const { data } = await axios.post(`${baseUrl}/chat/completions`, {
+    model,
+    messages: [
+      { role: 'system', content: 'You are Minimalist, a concise and helpful WhatsApp bot companion.' },
+      { role: 'user', content: message }
+    ]
+  }, {
+    timeout: 30000,
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json'
+    }
+  });
+  const content = data?.choices?.[0]?.message?.content || data?.choices?.[0]?.text;
+  if (!content) throw new Error('The AI provider returned no response.');
+  return typeof content === 'string' ? content : JSON.stringify(content);
+}
+
 async function downloadAuthorizedMedia(url) {
   if (!/^https?:\/\//i.test(url)) throw new Error('Use an http(s) URL.');
   const response = await axios.get(url, { responseType: 'arraybuffer', timeout: 30000, maxRedirects: 5, maxContentLength: 45 * 1024 * 1024 });
@@ -223,4 +246,4 @@ const featureCommands = {
   qr: async (args) => ({ image: await qrText(args) })
 };
 
-module.exports = { featureCommands, networkPing, generateMath, calculate, ticTacToe, mediafire, youtubeMetadata, qrText, imageToSticker, stickerToImage, mediaToSticker, mediaToMp3, youtubeDownload, animeSearch, downloadAuthorizedMedia };
+module.exports = { featureCommands, networkPing, opencodeZenChat, generateMath, calculate, ticTacToe, mediafire, youtubeMetadata, qrText, imageToSticker, stickerToImage, mediaToSticker, mediaToMp3, youtubeDownload, animeSearch, downloadAuthorizedMedia };

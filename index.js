@@ -23,7 +23,8 @@ const {
   downloadAuthorizedMedia,
   networkPing,
   stickerToImage,
-  mediaToSticker
+  mediaToSticker,
+  opencodeZenChat
 } = require('./src/features');
 const { groupSettings, saveGroupSettings, warnings, saveWarnings, appendLog, logs, runtimeSettings } = require('./src/store');
 
@@ -202,6 +203,33 @@ async function handleGroupCommand(sock, event, command, args) {
     if (!invite) return 'Usage: !join <WhatsApp group invite link>';
     await sock.groupAcceptInvite(invite[1]);
     return 'Joined the group invite.';
+  }
+
+  async function sendTagAllSequentially(sock, event, args) {
+    const chat = event.key.remoteJid;
+    if (!chat?.endsWith('@g.us')) return 'This command can only be used in a group.';
+    const sender = event.key.participant || event.key.remoteJid;
+    if (!(await groupIsAdmin(sock, chat, sender))) return 'Only group admins can use this command.';
+    if (['on', 'off'].includes((args || '').toLowerCase())) {
+      const settings = groupSettings();
+      settings[chat] = { ...(settings[chat] || {}), tagallEnabled: args.toLowerCase() === 'on' };
+      saveGroupSettings(settings);
+      return `Tagall ${args.toLowerCase()}.`;
+    }
+    const settings = groupSettings();
+    if (settings[chat]?.tagallEnabled === false) return 'Tagall is off. Use .tagall on.';
+    const metadata = await sock.groupMetadata(chat);
+    const participants = metadata.participants?.map((participant) => participant.id).filter(Boolean) || [];
+    if (!participants.length) return 'No participants found.';
+    if (args) await sock.sendMessage(chat, { text: args });
+    for (const participant of participants) {
+      await sock.sendMessage(chat, {
+        text: `@${participant.split('@')[0]}`,
+        mentions: [participant]
+      });
+      await new Promise((resolve) => setTimeout(resolve, 750));
+    }
+    return null;
   }
   if (command === 'newgc') {
     if (!isOwner(event, sock)) return 'Only the configured owner can create a group.';
@@ -672,13 +700,44 @@ async function startBot() {
             ? `Added SUDO: ${targets.join(', ')}`
             : `Removed SUDO: ${targets.join(', ')}`
         });
+        if (command === 'addsudo') {
+          for (const target of targets) {
+            const jid = target.includes('@') ? target : `${target}@s.whatsapp.net`;
+            await sock.sendMessage(jid, {
+              text: 'Welcome — you have been added as a Companion to this bot. Your SUDO access is now active.'
+            }).catch((error) => console.error('Companion welcome failed:', error?.message || error));
+          }
+        }
+        continue;
+      }
+
+      if (command === 'companionwelcome') {
+        if (!isAuthorized(event, sock)) continue;
+        const targets = sudoTargets(event, args);
+        if (!targets.length) {
+          await sock.sendMessage(event.key.remoteJid, { text: 'Usage: .companionwelcome <number or mention>' });
+          continue;
+        }
+        for (const target of targets) {
+          const jid = target.includes('@') ? target : `${target}@s.whatsapp.net`;
+          await sock.sendMessage(jid, {
+            text: 'Welcome — you have been added as a Companion to this bot.'
+          }).catch((error) => console.error('Companion welcome failed:', error?.message || error));
+        }
+        await sock.sendMessage(event.key.remoteJid, { text: 'Companion welcome sent.' });
+        continue;
+      }
+
+      if (command === 'tagall') {
+        const response = await sendTagAllSequentially(sock, event, args);
+        if (response) await reactAndReply(sock, event, response);
         continue;
       }
 
       const utilityCommands = ['ping', 'uptime', 'menu', 'help', 'status', 'time', 'say', 'fortune', 'math'];
       const featureCommandsList = ['youtube-info', 'mediafire', 'qr', 'calc', 'ttt', 'quote', 'youtube-download', 'anime', 'anime-download', 'mediafire-download'];
       const groupCommands = ['join', 'newgc', 'groupinfo', 'tagall', 'requests', 'approveall', 'rejectall', 'setgroupname', 'setgroupdesc', 'promote', 'demote', 'remove', 'kick', 'mute', 'open', 'close', 'rules', 'setrules', 'setwelcome', 'setgoodbye', 'antilink', 'antitoxic', 'antispam', 'warn', 'warns', 'left', 'leave'];
-      const knownCommands = new Set([...utilityCommands, ...featureCommandsList, ...groupCommands, ...sudoCommands, ...ownerCommands, 'public', 'private', 'sticker', 'toaudio', 'tomp3', 'toimage']);
+      const knownCommands = new Set([...utilityCommands, ...featureCommandsList, ...groupCommands, ...sudoCommands, ...ownerCommands, 'public', 'private', 'companionwelcome', 'sticker', 'toaudio', 'tomp3', 'toimage']);
 
       if (utilityCommands.includes(command)) {
         let response;
@@ -781,7 +840,16 @@ async function startBot() {
         !event.key.fromMe &&
         !event.key.remoteJid?.endsWith('@g.us')
       ) {
-        await sock.sendMessage(event.key.remoteJid, { text: chatbotReply(text) });
+        if (process.env.OPENCODE_ZEN_API_KEY) {
+          try {
+            await sock.sendMessage(event.key.remoteJid, { text: await opencodeZenChat(text) }, { quoted: event });
+          } catch (error) {
+            console.error('OpenCode Zen chat failed:', error?.message || error);
+            await sock.sendMessage(event.key.remoteJid, { text: chatbotReply(text) }, { quoted: event });
+          }
+        } else {
+          await sock.sendMessage(event.key.remoteJid, { text: chatbotReply(text) }, { quoted: event });
+        }
       }
     }
   });

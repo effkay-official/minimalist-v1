@@ -42,6 +42,8 @@ function resolveCommand(input, { startedAt = Date.now(), prefix = '.' } = {}) {
         `|  ≫ ${prefix}remove <number|mention>`,
         `|  ≫ ${prefix}mute / ${prefix}open / ${prefix}close`,
         `|  ≫ ${prefix}tagall [message]`,
+        `|  ≫ ${prefix}tagall on|off`,
+        `|  ≫ ${prefix}companionwelcome <number|mention>`,
         `|  ≫ ${prefix}rules / ${prefix}setrules <text>`,
         `|  ≫ ${prefix}setwelcome <template>`,
         `|  ≫ ${prefix}setgoodbye <template>`,
