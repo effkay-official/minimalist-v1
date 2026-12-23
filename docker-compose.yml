@@ -1,0 +1,15 @@
+services:
+  minimalist:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      AUTH_DIRECTORY: /app/session
+      DATA_DIRECTORY: /app/session/data
+      FFMPEG_PATH: /usr/bin/ffmpeg
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./session:/app/session
+      - ./data:/app/session/data
