@@ -20,8 +20,10 @@ const {
   youtubeDownload,
   animeSearch,
   downloadAuthorizedMedia,
-  networkPing
+  networkPing,
+  stickerToImage
 } = require('./src/features');
+const { groupSettings, saveGroupSettings, warnings, saveWarnings, appendLog, logs } = require('./src/store');
 
 const authDirectory = process.env.AUTH_DIRECTORY || './session';
 const prefix = process.env.PREFIX || '.';
@@ -129,10 +131,12 @@ function quotedOrDirectMedia(message) {
   if (message?.imageMessage) return { content: message, type: 'image' };
   if (message?.videoMessage) return { content: message, type: 'video' };
   if (message?.audioMessage) return { content: message, type: 'audio' };
+  if (message?.stickerMessage) return { content: message, type: 'sticker' };
   const quoted = message?.extendedTextMessage?.contextInfo?.quotedMessage;
   if (quoted?.imageMessage) return { content: { imageMessage: quoted.imageMessage }, type: 'image' };
   if (quoted?.videoMessage) return { content: { videoMessage: quoted.videoMessage }, type: 'video' };
   if (quoted?.audioMessage) return { content: { audioMessage: quoted.audioMessage }, type: 'audio' };
+  if (quoted?.stickerMessage) return { content: { stickerMessage: quoted.stickerMessage }, type: 'sticker' };
   if (quoted?.documentMessage) return { content: { documentMessage: quoted.documentMessage }, type: 'document' };
   return null;
 }
@@ -183,7 +187,7 @@ async function handleGroupCommand(sock, event, command, args) {
   }
 
   const sender = event.key.participant || event.key.remoteJid;
-  const adminCommands = ['requests', 'approveall', 'rejectall', 'setgroupname', 'setgroupdesc', 'tagall'];
+  const adminCommands = ['requests', 'approveall', 'rejectall', 'setgroupname', 'setgroupdesc', 'tagall', 'promote', 'demote', 'remove', 'kick', 'mute', 'open', 'close', 'rules', 'setrules', 'setwelcome', 'setgoodbye', 'goodbye', 'antilink', 'antitoxic', 'antispam', 'warn', 'warns'];
   if (adminCommands.includes(command) && !(await groupIsAdmin(sock, chat, sender))) {
     return 'Only group admins can use this command.';
   }
@@ -223,6 +227,82 @@ async function handleGroupCommand(sock, event, command, args) {
       if (!args) return 'Usage: !setgroupdesc <description>';
       await sock.groupUpdateDescription(chat, args);
       return 'Group description updated.';
+    }
+    case 'promote':
+    case 'demote':
+    case 'remove':
+    case 'kick': {
+      const targets = [...new Set([
+        ...mentionedJids(event.message),
+        ...(args ? args.split(/[,;\s]+/) : [])
+      ].map((target) => target.includes('@') ? target : target.replace(/\D/g, '') ? `${target.replace(/\D/g, '')}@s.whatsapp.net` : '')
+        .filter(Boolean))];
+      if (!targets.length) return `Usage: .${command} <number or mention>`;
+      const action = command === 'promote' ? 'promote' : command === 'demote' ? 'demote' : 'remove';
+      await sock.groupParticipantsUpdate(chat, targets, action);
+      appendLog({ type: 'group-action', command, chat, targets });
+      return `${command === 'remove' || command === 'kick' ? 'Removed' : command === 'promote' ? 'Promoted' : 'Demoted'} ${targets.length} participant(s).`;
+    }
+    case 'mute':
+    case 'close':
+      await sock.groupSettingUpdate(chat, 'announcement');
+      appendLog({ type: 'group-setting', setting: 'announcement', chat });
+      return 'Group is closed: only admins can send messages.';
+    case 'open':
+      await sock.groupSettingUpdate(chat, 'not_announcement');
+      appendLog({ type: 'group-setting', setting: 'not_announcement', chat });
+      return 'Group is open: participants can send messages.';
+    case 'setrules': {
+      if (!args) return 'Usage: .setrules <rules>';
+      const settings = groupSettings();
+      settings[chat] = { ...(settings[chat] || {}), rules: args.slice(0, 4000) };
+      saveGroupSettings(settings);
+      appendLog({ type: 'rules', chat });
+      return 'Group rules updated.';
+    }
+    case 'setwelcome': {
+      if (!args) return 'Usage: .setwelcome <template; use {mentions}>';
+      const settings = groupSettings();
+      settings[chat] = { ...(settings[chat] || {}), welcome: args.slice(0, 4000) };
+      saveGroupSettings(settings);
+      appendLog({ type: 'welcome', chat });
+      return 'Welcome template updated.';
+    }
+    case 'setgoodbye': {
+      if (!args) return 'Usage: .setgoodbye <template; use {mentions}>';
+      const settings = groupSettings();
+      settings[chat] = { ...(settings[chat] || {}), goodbye: args.slice(0, 4000), goodbyeEnabled: true };
+      saveGroupSettings(settings);
+      appendLog({ type: 'goodbye', chat });
+      return 'Goodbye template enabled and updated.';
+    }
+    case 'antilink':
+    case 'antitoxic':
+    case 'antispam': {
+      if (!['on', 'off'].includes(args.toLowerCase())) return `Usage: .${command} on|off`;
+      const settings = groupSettings();
+      settings[chat] = { ...(settings[chat] || {}), [command]: args.toLowerCase() === 'on' };
+      saveGroupSettings(settings);
+      return `${command} ${args.toLowerCase()}.`;
+    }
+    case 'warn':
+    case 'warns': {
+      const targets = [...new Set([
+        ...mentionedJids(event.message),
+        ...(args ? args.split(/[,;\s]+/) : [])
+      ].map((target) => target.includes('@') ? target : target.replace(/\D/g, '') ? `${target.replace(/\D/g, '')}@s.whatsapp.net` : '').filter(Boolean))];
+      if (!targets.length) return `Usage: .${command} <number or mention>`;
+      const store = warnings();
+      if (command === 'warns') return targets.map((target) => `${target}: ${store[chat]?.[target] || 0} warning(s)`).join('\n');
+      store[chat] = store[chat] || {};
+      store[chat][targets[0]] = (store[chat][targets[0]] || 0) + 1;
+      saveWarnings(store);
+      appendLog({ type: 'warn', chat, target: targets[0], count: store[chat][targets[0]] });
+      return `${targets[0]} has ${store[chat][targets[0]]} warning(s).`;
+    }
+    case 'rules': {
+      const settings = groupSettings();
+      return settings[chat]?.rules || 'No group rules have been set. Use .setrules <rules>.';
     }
     case 'left':
     case 'leave': {
@@ -322,6 +402,7 @@ async function startBot() {
   const { version } = await fetchLatestBaileysVersion();
   const processedMessageIds = new Set();
   const commandRateLimits = new Map();
+  const spamWindows = new Map();
   const sock = makeWASocket({
     auth: state,
     version,
@@ -332,13 +413,24 @@ async function startBot() {
   sock.ev.on('creds.update', saveCreds);
 
   sock.ev.on('group-participants.update', async (update) => {
-    if (!welcomeEnabled || update.action !== 'add' || !update.id?.endsWith('@g.us')) return;
+    if (!update.id?.endsWith('@g.us')) return;
+    const settings = groupSettings()[update.id] || {};
     const names = (update.participants || []).map((jid) => `@${jid.split('@')[0]}`).join(' ');
     if (!names) return;
-    await sock.sendMessage(update.id, {
-      text: `Welcome ${names}! Hello!!! Minimalist here, how are you doing? ✨`,
-      mentions: update.participants
-    }).catch((error) => console.error('Welcome message failed:', error?.message || error));
+    if (update.action === 'add' && welcomeEnabled) {
+      const template = settings.welcome || `Welcome ${names}! Hello!!! Minimalist here, how are you doing? ✨`;
+      await sock.sendMessage(update.id, {
+        text: template.replaceAll('{mentions}', names).replaceAll('{names}', names),
+        mentions: update.participants
+      }).catch((error) => console.error('Welcome message failed:', error?.message || error));
+    }
+    if (update.action === 'remove' && toBool(settings.goodbyeEnabled, false)) {
+      const template = settings.goodbye || `Goodbye ${names}.`;
+      await sock.sendMessage(update.id, {
+        text: template.replaceAll('{mentions}', names).replaceAll('{names}', names),
+        mentions: update.participants
+      }).catch((error) => console.error('Goodbye message failed:', error?.message || error));
+    }
   });
 
   if (!sock.authState.creds.registered) {
@@ -411,6 +503,22 @@ async function startBot() {
 
       const text = messageText(event.message).trim();
       console.log(`Message text=${JSON.stringify(text)}`);
+      if (event.key.remoteJid?.endsWith('@g.us') && text) {
+        const settings = groupSettings()[event.key.remoteJid] || {};
+        const linkDetected = /https?:\/\/|chat\.whatsapp\.com\//i.test(text);
+        const toxicWords = (settings.toxicWords || 'fuck shit bitch asshole bastard').split(/\s+/).filter(Boolean);
+        const toxicDetected = toxicWords.some((word) => new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(text));
+        const spamKey = `${event.key.remoteJid}:${senderNumber(event)}`;
+        const spamHistory = (spamWindows.get(spamKey) || []).filter((time) => Date.now() - time < 10_000);
+        spamHistory.push(Date.now());
+        spamWindows.set(spamKey, spamHistory);
+        const spamDetected = settings.antispam && spamHistory.length >= 5;
+        if ((settings.antilink && linkDetected) || (settings.antitoxic && toxicDetected) || spamDetected) {
+          await sock.sendMessage(event.key.remoteJid, { delete: event.key }).catch((error) => console.error('Delete failed:', error?.message || error));
+          appendLog({ type: 'moderation-delete', chat: event.key.remoteJid, reason: spamDetected ? 'spam' : settings.antilink && linkDetected ? 'link' : 'toxic' });
+          continue;
+        }
+      }
       const normalized = text.startsWith(prefix)
         ? text.slice(prefix.length).trim()
         : text;
@@ -438,6 +546,59 @@ async function startBot() {
         updateEnvSetting('MODE', command);
         updateEnvSetting('PUBLIC', command === 'public' ? 'true' : 'false');
         await sock.sendMessage(event.key.remoteJid, { text: `Minimalist mode changed to ${command}.` });
+        continue;
+      }
+
+      const ownerCommands = ['maintenance', 'broadcast', 'botlogs', 'dashboard', 'restart'];
+      if (ownerCommands.includes(command)) {
+        if (!isBotOwner(event, sock)) {
+          await sock.sendMessage(event.key.remoteJid, { text: 'Only the bot owner can use this command.' });
+          continue;
+        }
+        if (command === 'maintenance') {
+          const enabled = args.toLowerCase() === 'on';
+          process.env.MAINTENANCE = enabled ? 'true' : 'false';
+          await sock.sendMessage(event.key.remoteJid, { text: `Maintenance mode ${enabled ? 'enabled' : 'disabled'}.` }, { quoted: event });
+          continue;
+        }
+        if (command === 'botlogs') {
+          const entries = logs().slice(-20);
+          await sock.sendMessage(event.key.remoteJid, { text: entries.length ? entries.map((entry) => `${entry.at || ''} ${entry.type || 'event'}`).join('\n') : 'No log entries.' }, { quoted: event });
+          continue;
+        }
+        if (command === 'dashboard') {
+          const uptimeSeconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+          await sock.sendMessage(event.key.remoteJid, { text: `*Minimalist dashboard*\nMode: ${process.env.MODE || mode}\nMaintenance: ${process.env.MAINTENANCE === 'true' ? 'on' : 'off'}\nPrefix: ${prefix}\nUptime: ${uptimeSeconds}s` }, { quoted: event });
+          continue;
+        }
+        if (command === 'broadcast') {
+          if (!args) {
+            await sock.sendMessage(event.key.remoteJid, { text: 'Usage: .broadcast <message>' }, { quoted: event });
+            continue;
+          }
+          const destinations = (process.env.BROADCAST_JIDS || '').split(/[,;\s]+/).filter(Boolean).map((jid) => jid.includes('@') ? jid : `${jid}@s.whatsapp.net`);
+          if (!destinations.length) {
+            await sock.sendMessage(event.key.remoteJid, { text: 'Set BROADCAST_JIDS in .env before broadcasting.' }, { quoted: event });
+            continue;
+          }
+          let sent = 0;
+          for (const destination of destinations) {
+            await sock.sendMessage(destination, { text: args }).catch(() => {});
+            sent++;
+            await new Promise((resolve) => setTimeout(resolve, 750));
+          }
+          await sock.sendMessage(event.key.remoteJid, { text: `Broadcast sent to ${sent} destination(s).` }, { quoted: event });
+          continue;
+        }
+        if (command === 'restart') {
+          await sock.sendMessage(event.key.remoteJid, { text: 'Restarting Minimalist...' }, { quoted: event });
+          setTimeout(() => process.exit(0), 250);
+          continue;
+        }
+      }
+
+      if (process.env.MAINTENANCE === 'true' && !isBotOwner(event, sock)) {
+        await sock.sendMessage(event.key.remoteJid, { text: 'Minimalist is in maintenance mode.' }, { quoted: event });
         continue;
       }
 
@@ -478,8 +639,8 @@ async function startBot() {
 
       const utilityCommands = ['ping', 'uptime', 'menu', 'help', 'status', 'time', 'say', 'fortune', 'math'];
       const featureCommandsList = ['youtube-info', 'mediafire', 'qr', 'calc', 'ttt', 'quote', 'youtube-download', 'anime', 'anime-download', 'mediafire-download'];
-      const groupCommands = ['join', 'newgc', 'groupinfo', 'tagall', 'requests', 'approveall', 'rejectall', 'setgroupname', 'setgroupdesc', 'left', 'leave'];
-      const knownCommands = new Set([...utilityCommands, ...featureCommandsList, ...groupCommands, ...sudoCommands, 'public', 'private', 'sticker', 'toaudio', 'tomp3']);
+      const groupCommands = ['join', 'newgc', 'groupinfo', 'tagall', 'requests', 'approveall', 'rejectall', 'setgroupname', 'setgroupdesc', 'promote', 'demote', 'remove', 'kick', 'mute', 'open', 'close', 'rules', 'setrules', 'setwelcome', 'setgoodbye', 'antilink', 'antitoxic', 'antispam', 'warn', 'warns', 'left', 'leave'];
+      const knownCommands = new Set([...utilityCommands, ...featureCommandsList, ...groupCommands, ...sudoCommands, ...ownerCommands, 'public', 'private', 'sticker', 'toaudio', 'tomp3', 'toimage']);
 
       if (utilityCommands.includes(command)) {
         let response;
@@ -539,7 +700,7 @@ async function startBot() {
           console.error(`Command ${command} failed:`, error?.message || error);
           await sock.sendMessage(event.key.remoteJid, { text: `Could not run ${command}: ${error?.message || 'unknown error'}` });
         }
-      } else if (command === 'sticker' || command === 'toaudio' || command === 'tomp3') {
+      } else if (command === 'sticker' || command === 'toaudio' || command === 'tomp3' || command === 'toimage') {
         try {
           const media = quotedOrDirectMedia(event.message);
           if (!media) throw new Error(`Reply to or send media, then use !${command}.`);
@@ -547,6 +708,9 @@ async function startBot() {
           if (command === 'sticker') {
             const sticker = await imageToSticker(buffer);
             await sock.sendMessage(event.key.remoteJid, { sticker });
+          } else if (command === 'toimage') {
+            const image = await stickerToImage(buffer);
+            await sock.sendMessage(event.key.remoteJid, { image, mimetype: 'image/png' });
           } else {
             const mp3 = await mediaToMp3(buffer, media.type === 'video' ? 'mp4' : 'bin');
             await sock.sendMessage(event.key.remoteJid, { audio: mp3, mimetype: 'audio/mpeg', ptt: false });

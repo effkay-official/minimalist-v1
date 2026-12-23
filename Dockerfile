@@ -13,5 +13,6 @@ RUN mkdir -p /app/session
 
 ENV NODE_ENV=production
 ENV AUTH_DIRECTORY=/app/session
+ENV DATA_DIRECTORY=/app/session/data
 
 CMD ["npm", "start"]

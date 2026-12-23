@@ -5,3 +5,4 @@ session/
 !.env.example
 *.log
 npm-debug.log*
+data/*.json

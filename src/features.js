@@ -128,6 +128,10 @@ async function imageToSticker(buffer) {
   return sharp(buffer).rotate().resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ lossless: false, quality: 82 }).toBuffer();
 }
 
+async function stickerToImage(buffer) {
+  return sharp(buffer).png().toBuffer();
+}
+
 async function mediaToMp3(buffer, extension = 'bin') {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'minimalist-'));
   const input = path.join(directory, `input.${extension}`);
@@ -198,4 +202,4 @@ const featureCommands = {
   qr: async (args) => ({ image: await qrText(args) })
 };
 
-module.exports = { featureCommands, networkPing, generateMath, calculate, ticTacToe, mediafire, youtubeMetadata, qrText, imageToSticker, mediaToMp3, youtubeDownload, animeSearch, downloadAuthorizedMedia };
+module.exports = { featureCommands, networkPing, generateMath, calculate, ticTacToe, mediafire, youtubeMetadata, qrText, imageToSticker, stickerToImage, mediaToMp3, youtubeDownload, animeSearch, downloadAuthorizedMedia };

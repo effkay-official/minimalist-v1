@@ -17,7 +17,50 @@ function resolveCommand(input, { startedAt = Date.now(), prefix = '.' } = {}) {
     case 'time': return `Local time: ${new Date().toLocaleString()}`;
     case 'menu':
     case 'help':
-      return `[  INFO BOT ]\n|  ≫ OWNER: Minimalist\n|  ≫ VERSION: 1.0.0\n|  ≫ PREFIX: ${prefix}\n|  ≫ MODE: Public\n\n[  MAIN HUB ]\n|  ≫ ${prefix}menu\n|  ≫ ${prefix}ping\n|  ≫ ${prefix}uptime\n|  ≫ ${prefix}status\n|  ≫ ${prefix}time\n\n[  UTILITIES ]\n|  ≫ ${prefix}say <text>\n|  ≫ ${prefix}fortune\n|  ≫ ${prefix}quote\n|  ≫ ${prefix}math [easy|medium|hard]\n|  ≫ ${prefix}calc <expression>\n|  ≫ ${prefix}ttt [1-9|reset]\n|  ≫ ${prefix}qr <text>\n\n[  MEDIA ]\n|  ≫ ${prefix}sticker\n|  ≫ ${prefix}toaudio\n|  ≫ ${prefix}tomp3\n|  ≫ ${prefix}youtube-info <url>\n|  ≫ ${prefix}youtube-download <url>\n|  ≫ ${prefix}mediafire <url>\n|  ≫ ${prefix}mediafire-download <url>\n|  ≫ ${prefix}anime <title>\n\n[  GROUP ]\n|  ≫ ${prefix}groupinfo\n|  ≫ ${prefix}tagall [message]\n|  ≫ ${prefix}requests\n|  ≫ ${prefix}approveall\n|  ≫ ${prefix}rejectall\n|  ≫ ${prefix}setgroupname <name>\n|  ≫ ${prefix}setgroupdesc <text>\n|  ≫ ${prefix}left\n\n[  ACCESS ]\n|  ≫ ${prefix}public\n|  ≫ ${prefix}private\n|  ≫ ${prefix}listsudo\n|  ≫ ${prefix}addsudo <number>\n|  ≫ ${prefix}removesudo <number>`;
+      return [
+        '[  INFO BOT ]',
+        '|  ≫ OWNER: Minimalist',
+        '|  ≫ VERSION: 1.0.0',
+        `|  ≫ PREFIX: ${prefix}`,
+        '',
+        '[  MAIN HUB ]',
+        `|  ≫ ${prefix}menu`,
+        `|  ≫ ${prefix}ping`,
+        `|  ≫ ${prefix}uptime`,
+        `|  ≫ ${prefix}status`,
+        '',
+        '[  MEDIA ]',
+        `|  ≫ ${prefix}sticker`,
+        `|  ≫ ${prefix}toaudio`,
+        `|  ≫ ${prefix}tomp3`,
+        `|  ≫ ${prefix}toimage`,
+        `|  ≫ ${prefix}youtube-download <url>`,
+        '',
+        '[  GROUP ADMIN ]',
+        `|  ≫ ${prefix}promote <number|mention>`,
+        `|  ≫ ${prefix}demote <number|mention>`,
+        `|  ≫ ${prefix}remove <number|mention>`,
+        `|  ≫ ${prefix}mute / ${prefix}open / ${prefix}close`,
+        `|  ≫ ${prefix}tagall [message]`,
+        `|  ≫ ${prefix}rules / ${prefix}setrules <text>`,
+        `|  ≫ ${prefix}setwelcome <template>`,
+        `|  ≫ ${prefix}setgoodbye <template>`,
+        `|  ≫ ${prefix}antilink on|off`,
+        `|  ≫ ${prefix}antitoxic on|off`,
+        `|  ≫ ${prefix}antispam on|off`,
+        `|  ≫ ${prefix}warn <number|mention>`,
+        `|  ≫ ${prefix}warns <number|mention>`,
+        '',
+        '[  OWNER ]',
+        `|  ≫ ${prefix}maintenance on|off`,
+        `|  ≫ ${prefix}dashboard`,
+        `|  ≫ ${prefix}botlogs`,
+        `|  ≫ ${prefix}broadcast <message>`,
+        `|  ≫ ${prefix}restart`,
+        `|  ≫ ${prefix}listsudo`,
+        `|  ≫ ${prefix}addsudo <number>`,
+        `|  ≫ ${prefix}removesudo <number>`
+      ].join('\n');
     default: return `Unknown command. Send ${prefix}menu for available commands.`;
   }
 }
