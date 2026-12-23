@@ -418,20 +418,23 @@ async function startBot() {
   sock.ev.on('group-participants.update', async (update) => {
     if (!update.id?.endsWith('@g.us')) return;
     const settings = groupSettings()[update.id] || {};
-    const names = (update.participants || []).map((jid) => `@${jid.split('@')[0]}`).join(' ');
+    const participantJids = (update.participants || []).map((participant) =>
+      typeof participant === 'string' ? participant : (participant?.id || participant?.jid || participant?.phoneNumber)
+    ).filter((jid) => typeof jid === 'string' && jid);
+    const names = participantJids.map((jid) => `@${jid.split('@')[0]}`).join(' ');
     if (!names) return;
     if (update.action === 'add' && welcomeEnabled) {
       const template = settings.welcome || `Welcome ${names}! Hello!!! Minimalist here, how are you doing? ✨`;
       await sock.sendMessage(update.id, {
         text: template.replaceAll('{mentions}', names).replaceAll('{names}', names),
-        mentions: update.participants
+        mentions: participantJids
       }).catch((error) => console.error('Welcome message failed:', error?.message || error));
     }
     if (update.action === 'remove' && toBool(settings.goodbyeEnabled, false)) {
       const template = settings.goodbye || `Goodbye ${names}.`;
       await sock.sendMessage(update.id, {
         text: template.replaceAll('{mentions}', names).replaceAll('{names}', names),
-        mentions: update.participants
+        mentions: participantJids
       }).catch((error) => console.error('Goodbye message failed:', error?.message || error));
     }
   });
