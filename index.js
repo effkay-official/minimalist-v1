@@ -25,11 +25,15 @@ const {
   stickerToImage,
   mediaToSticker
 } = require('./src/features');
-const { groupSettings, saveGroupSettings, warnings, saveWarnings, appendLog, logs } = require('./src/store');
+const { groupSettings, saveGroupSettings, warnings, saveWarnings, appendLog, logs, runtimeSettings } = require('./src/store');
 
 const authDirectory = process.env.AUTH_DIRECTORY || './session';
 const prefix = process.env.PREFIX || '.';
 const startedAt = Date.now();
+const runtime = runtimeSettings();
+process.env.BOT_NAME = process.env.BOT_NAME || runtime.botName || 'Minimalist';
+process.env.MAINTENANCE = process.env.MAINTENANCE || (runtime.maintenance ? 'true' : 'false');
+if (!process.env.MODE && runtime.mode) process.env.MODE = runtime.mode;
 const toBool = (value, fallback = false) => {
   if (value === undefined || value === null || value === '') return fallback;
   return String(value).toLowerCase() === 'true';
@@ -71,7 +75,7 @@ function isAuthorized(event, sock) {
 function chatbotReply(text) {
   const normalized = text.toLowerCase();
   if (/^(hi|hello|hey|good (morning|afternoon|evening))/.test(normalized)) {
-    return 'Hello!!! Minimalist here, how are you doing? ✨ Keep your aura bright!';
+    return `${runtime.greeting || 'Hello!!! Minimalist here, how are you doing?'} ✨`;
   }
   if (/how are you/.test(normalized)) return 'Doing great and ready to help. How can I assist?';
   if (/thank(s| you)/.test(normalized)) return 'You are welcome — keep shining!';
@@ -86,6 +90,32 @@ async function reactAndReply(sock, event, content) {
   } else {
     await sock.sendMessage(event.key.remoteJid, content, { quoted: event });
   }
+}
+
+function commandSuggestion(command, commands) {
+  if (!command) return null;
+  const exactPrefix = commands.find((candidate) => candidate.startsWith(command) || command.startsWith(candidate));
+  if (exactPrefix) return exactPrefix;
+  let closest = null;
+  let closestDistance = Infinity;
+  for (const candidate of commands) {
+    const a = command.toLowerCase();
+    const b = candidate.toLowerCase();
+    let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+    for (let i = 1; i <= a.length; i++) {
+      const current = [i];
+      for (let j = 1; j <= b.length; j++) {
+        current[j] = Math.min(current[j - 1] + 1, previous[j] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      previous = current;
+    }
+    const distance = previous[b.length];
+    if (distance < closestDistance) {
+      closest = candidate;
+      closestDistance = distance;
+    }
+  }
+  return closestDistance <= 2 ? closest : null;
 }
 
 function messageText(message) {
@@ -667,7 +697,7 @@ async function startBot() {
           await sock.sendMessage(event.key.remoteJid, { react: { text: '⚡', key: event.key } }).catch(() => {});
           await sock.sendMessage(event.key.remoteJid, {
             image: fs.existsSync(logo) ? fs.readFileSync(logo) : { url: logo },
-            caption: `Hello!!! Minimalist here, how are you doing? ✨ Keep your aura bright and let's get things done!\n\n${resolveCommand(normalized, { startedAt, prefix })}`
+            caption: `${runtime.greeting || 'Hello!!! Minimalist here, how are you doing?'} ✨ Keep your aura bright and let's get things done!\n\n${resolveCommand(normalized, { startedAt, prefix })}`
           }, { quoted: event });
           continue;
         }
@@ -739,6 +769,11 @@ async function startBot() {
           console.error(`Command ${command} failed:`, error?.message || error);
           await sock.sendMessage(event.key.remoteJid, { text: `Could not run ${command}: ${error?.message || 'unknown error'}` });
         }
+      } else if (text.startsWith(prefix)) {
+        const suggestion = commandSuggestion(command, [...knownCommands]);
+        await reactAndReply(sock, event, suggestion
+          ? `Unknown command. Did you mean ${prefix}${suggestion}?`
+          : `Unknown command. Send ${prefix}menu for available commands.`);
       } else if (
         chatbotEnabled &&
         !text.startsWith(prefix) &&

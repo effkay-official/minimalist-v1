@@ -53,4 +53,28 @@ function appendLog(entry) {
   writeJson('logs.json', value.slice(-500));
 }
 
-module.exports = { groupSettings, saveGroupSettings, warnings, saveWarnings, logs, appendLog };
+function runtimeSettings() {
+  return readJson('runtime-settings.json', {
+    botName: 'Minimalist',
+    ownerName: '',
+    greeting: 'Hello!!! Minimalist here, how are you doing?',
+    mode: '',
+    maintenance: false,
+    timezone: 'UTC'
+  });
+}
+
+function saveRuntimeSettings(settings) {
+  writeJson('runtime-settings.json', settings);
+}
+
+module.exports = {
+  groupSettings,
+  saveGroupSettings,
+  warnings,
+  saveWarnings,
+  logs,
+  appendLog,
+  runtimeSettings,
+  saveRuntimeSettings
+};
