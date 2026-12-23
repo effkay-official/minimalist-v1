@@ -659,7 +659,7 @@ async function startBot() {
             : chatbotReply(args);
           await sock.sendMessage(event.key.remoteJid, { text: response }, { quoted: event });
         } catch (error) {
-          await sock.sendMessage(event.key.remoteJid, { text: 'The chatbot request failed. Check the AI key/provider settings.' }, { quoted: event });
+          await sock.sendMessage(event.key.remoteJid, { text: error?.message || 'The chatbot request failed.' }, { quoted: event });
         }
         continue;
       }

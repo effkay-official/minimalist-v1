@@ -203,24 +203,42 @@ async function animeSearch(query) {
   throw new Error('Anime services returned no usable response.');
 }
 
+function zenChatEndpoint(baseUrl) {
+  const normalized = (baseUrl || 'https://opencode.ai/zen/v1').replace(/\/+$/, '');
+  return normalized.endsWith('/chat/completions')
+    ? normalized
+    : `${normalized}/chat/completions`;
+}
+
 async function opencodeZenChat(message) {
   const apiKey = process.env.OPENCODE_ZEN_API_KEY;
   if (!apiKey) throw new Error('OPENCODE_ZEN_API_KEY is not configured.');
-  const baseUrl = (process.env.OPENCODE_ZEN_BASE_URL || 'https://opencode.ai/zen/v1').replace(/\/+$/, '');
   const model = process.env.OPENCODE_ZEN_MODEL || 'big-pickle';
-  const { data } = await axios.post(`${baseUrl}/chat/completions`, {
-    model,
-    messages: [
-      { role: 'system', content: 'You are Minimalist, a concise and helpful WhatsApp bot companion.' },
-      { role: 'user', content: message }
-    ]
-  }, {
-    timeout: 30000,
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json'
-    }
-  });
+  let data;
+  try {
+    ({ data } = await axios.post(zenChatEndpoint(process.env.OPENCODE_ZEN_BASE_URL), {
+      model,
+      messages: [
+        { role: 'system', content: 'You are Minimalist, a concise and helpful WhatsApp bot companion.' },
+        { role: 'user', content: message }
+      ]
+    }, {
+      timeout: 30000,
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      validateStatus: (status) => status >= 200 && status < 300
+    }));
+  } catch (error) {
+    const status = error.response?.status;
+    if (status === 401 || status === 403) throw new Error('Zen authentication failed (401/403). Check/revoke and replace the API key.');
+    if (status === 404) throw new Error('Zen endpoint or model was not found (404). Check OPENCODE_ZEN_BASE_URL and OPENCODE_ZEN_MODEL.');
+    if (status === 429) throw new Error('Zen rate limit reached (429). Wait and try again.');
+    if (status >= 500) throw new Error(`Zen provider error (${status}). Try again later.`);
+    if (error.code === 'ECONNABORTED') throw new Error('Zen request timed out.');
+    throw new Error(status ? `Zen request failed (${status}).` : `Zen connection failed (${error.code || 'network'}).`);
+  }
   const content = data?.choices?.[0]?.message?.content || data?.choices?.[0]?.text;
   if (!content) throw new Error('The AI provider returned no response.');
   return typeof content === 'string' ? content : JSON.stringify(content);
@@ -246,4 +264,4 @@ const featureCommands = {
   qr: async (args) => ({ image: await qrText(args) })
 };
 
-module.exports = { featureCommands, networkPing, opencodeZenChat, generateMath, calculate, ticTacToe, mediafire, youtubeMetadata, qrText, imageToSticker, stickerToImage, mediaToSticker, mediaToMp3, youtubeDownload, animeSearch, downloadAuthorizedMedia };
+module.exports = { featureCommands, networkPing, opencodeZenChat, zenChatEndpoint, generateMath, calculate, ticTacToe, mediafire, youtubeMetadata, qrText, imageToSticker, stickerToImage, mediaToSticker, mediaToMp3, youtubeDownload, animeSearch, downloadAuthorizedMedia };
