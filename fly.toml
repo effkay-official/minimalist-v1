@@ -1,16 +1,28 @@
-app = "minimalist-bot"
-primary_region = "iad"
+# fly.toml app configuration file generated for minimalist-v1 on 2026-12-23T14:45:17Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'minimalist-v1'
+primary_region = 'iad'
 
 [build]
-
 [processes]
-  app = "npm start"
+  app = 'npm start'
 
 [[mounts]]
-  source = "minimalist_session"
-  destination = "/app/session"
+  source = 'minimalist_session'
+  destination = '/app/session'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
 
 [[vm]]
-  memory = "1gb"
-  cpu_kind = "shared"
+  memory = '256mb'
+  cpu_kind = 'shared'
   cpus = 1
